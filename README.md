@@ -1,20 +1,19 @@
-Github Repo : 
+Github link:https://github.com/sanjithsaha/Open_Book_Long_CT
 
 Spring Boot assessment
 
-Sanjith Saha
+Sanjith Saha 
 
 ID: IT24044
 
 Below are my answers. I have identified errors and suggested solutions.
 
-Q1. Framework
+## 1. Spring Boot
 
-The code does not include the important `@SpringBootApplication` annotation. This means that Spring Boot will not auto-configure and scan for components. Also, there is no import for SpringApplication, so the code will not compile.
+Without the @SpringBootApplication annotation the Spring Boot auto-configuration and/or component scanning could not occur. In addition, the import for SpringApplication was also missing, and thus the code would not even compile.
 
-Whilst it is not essential to pass the ‘args’ variable to the run method, if it is not done then our application will not have access to any command line arguments.
+Whilst not mandatory, the args parameter has been included in the run() method so that our application can utilise command line arguments.
 
-Solution
 ```java
 package com.example.demo;
 
@@ -23,289 +22,292 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
 public class DemoApplication {
-public static void main(String[] args) {
-SpringApplication.run(DemoApplication.class, args);
-}
+    public static void main(String[] args) {
+        SpringApplication.run(DemoApplication.class, args);
+    }
 }
 ```
 
-Q2. Stereotypes
+## 2. Stereotypes
 
-As OrderService is a service class, it should be annotated with `@Service`. However, the real cause of error is that the OrderRepository has not been made a bean. Spring attempts to inject this, but cannot so throws an `UnsatisfiedDependencyException`. This is due to a `NoSuchBeanDefinitionException`. Adding `@Repository` to the repository class rectifies this.
+Despite OrderService being a service, it ought to be annotated with @Service. However, this is not actually the root of the problem. Rather, it is because the OrderRepository was never created as a bean. Therefore, although Spring tries to inject this, it fails to do so as there is no corresponding definition (NoSuchBeanDefinitionException). An UnsatisfiedDependencyException is then thrown. Adding the @Repository annotation to the repository class solves this.
 
-Solution
 ```java
 @Service
 public class OrderService {
 
-private final OrderRepository orderRepository;
+    private final OrderRepository orderRepository;
 
-public OrderService(OrderRepository orderRepository) {
-this.orderRepository = orderRepository;
-}
+    public OrderService(OrderRepository orderRepository) {
+        this.orderRepository = orderRepository;
+    }
 
-public List findAll() {
-return orderRepository.findAll();
-}
+    public List<Order> findAll() {
+        return orderRepository.findAll();
+    }
 }
 
 @Repository
 public class OrderRepository {
-public List findAll() { return new ArrayList<>(); }
+    public List<Order> findAll() { return new ArrayList<>(); }
 }
 ```
 
-Q3. Dependency injection
+## 3. Dependency injection
 
-Within this example, the constructor is executed prior to Spring injecting the value into the ‘gateway’ field. Therefore, gateway is still null when the `init()` method is called, and a `NullPointerException` occurs.
+The gateway variable is injected after the constructor, hence during execution of the init() method it remains null. Consequently, a NullPointerException is thrown.
 
-Typically I would use constructor injection to resolve this. Alternatively, I could add a method with the `@PostConstruct` annotation to carry out the initialisation.
+Generally I would utilise constructor injection. Another option would be to implement a @PostConstruct method which runs POST-injection.
 
-Solution 1: Constructor injection
+### Constructor injection
+
 ```java
 @Service
 public class PaymentService {
 
-private final PaymentGateway gateway;
+    private final PaymentGateway gateway;
 
-public PaymentService(PaymentGateway gateway) {
-this.gateway = gateway;
-gateway.init();
-}
+    public PaymentService(PaymentGateway gateway) {
+        this.gateway = gateway;
+        gateway.init();
+    }
 }
 ```
 
-Solution 2: Post-construct lifecycle callback
+### @PostConstruct
+
 ```java
 @Service
 public class PaymentService {
 
-@Autowired
-private PaymentGateway gateway;
+    @Autowired
+    private PaymentGateway gateway;
 
-@PostConstruct
-public void init() {
-gateway.init();
-}
+    @PostConstruct
+    public void init() {
+        gateway.init();
+    }
 }
 ```
-Spring first injects the gateway and then invokes the init method.
 
-Q4. Dependency injection – ambiguity
+gateway is injected and then init() is run.
 
-There are two Notifier implementations present – EmailNotifier and SmsNotifier. Both of these fulfil the Notifier dependency in AlertService. As Spring does not know which one to utilise, it throws a `NoUniqueBeanDefinitionException`. Our application therefore does not start.
+## 4. DI ambiguity
 
-We can either declare a default bean or specify which one to use.
+There are two Notifier beans – EmailNotifier and SmsNotifier. Both can be injected into AlertService and so Spring is unable to determine which to use. Consequently, a NoUniqueBeanDefinitionException is thrown and our application will not start.
 
-Solution 1: Add `@Primary` (default)
+We can designate one as the default, or specify which bean is to be used.
+
+### @Primary (default)
+
 ```java
 @Component
 @Primary
 public class EmailNotifier implements Notifier { ... }
 ```
 
-Solution 2: Add `@Qualifier` (specify explicitly)
+### @Qualifier (explicit)
+
 ```java
 @Service
 public class AlertService {
-private final Notifier notifier;
 
-public AlertService(@Qualifier("emailNotifier") Notifier notifier) {
-this.notifier = notifier;
-}
+    private final Notifier notifier;
+
+    public AlertService(@Qualifier("emailNotifier") Notifier notifier) {
+        this.notifier = notifier;
+    }
 }
 ```
-I selected emailNotifier as the default bean name for EmailNotifier.
 
-Q5. IoC
+I have used emailNotifier as this is the default bean name that Spring provides for EmailNotifier.
 
-In this case, we are instantiating an AppConfig object. Although we do already have Spring to look after our beans, here we are doing this ourselves. Continually instantiating an AppConfig in this way could result in several connection pools being created. These will not be looked after or shut down by Spring as it did not instantiate them. Further, we lose the benefits of singleton behaviour that is provided by the Spring configuration proxy.
+## 5. IoC
 
-I would inject the DataSource into our service rather than instantiating it.
+Explicitly creating instances of AppConfig contradicts the principle of enabling Spring to manage our beans. If this is continually done then multiple connection pools may be instantiated, however Spring will be unaware of these and so will never close them. In addition, we lose the singletons property of Spring’s configuration proxy.
 
-Solution
+It is better for Spring to inject our DataSource rather than us doing so.
+
 ```java
 @Service
 public class ReportService {
 
-private final DataSource ds;
+    private final DataSource ds;
 
-public ReportService(DataSource ds) {
-this.ds = ds;
-}
+    public ReportService(DataSource ds) {
+        this.ds = ds;
+    }
 
-public void run() {
-// use ds
-}
+    public void run() {
+        // use ds
+    }
 }
 ```
 
-Q6. JPA entity
+## 6. JPA Entity
 
-A semicolon is missing after the email field. Firstly, this will stop the code from compiling. Secondly, even once fixed, JPA does not automatically recognise which field is the primary key. We must therefore add `@Id`.
+Aside from the absent semi-colon after the email field, the code would not compile. Even after this was corrected, JPA was unclear as to which field constituted the primary key. Therefore, I annotated this with @Id.
 
-To allow Spring to automatically generate an ID I added `@GeneratedValue`. Although getters and setters are a good addition to an object, they are not essential for JPA to access fields. Further, the relevant persistence imports are required. The age field was also retained as it is referenced in question 7.
+To further automate ID generation, I then added @GeneratedValue. Also, the import for jakarta.persistence was incorporated. Whilst not compulsory, it is considered best practice to implement getter and setter methods for our entity so that JPA can access our fields. Age has been maintained as it is also referred to in Q7.
 
-Solution
 ```java
 import jakarta.persistence.*;
 
 @Entity
 public class Student {
 
-@Id
-@GeneratedValue(strategy = GenerationType.IDENTITY)
-private Long id;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-private String name;
+    private String name;
 
-private int age;
+    private int age;
 
-@Column(name = "email")
-private String email;
+    @Column(name = "email")
+    private String email;
 
-public Student() {}
+    public Student() {}
 
-public Long getId() { return id; }
-public void setId(Long id) { this.id = id; }
-public String getName() { return name; }
-public void setName(String name) { this.name = name; }
-public int getAge() { return age; }
-public void setAge(int age) { this.age = age; }
-public String getEmail() { return email; }
-public void setEmail(String email) { this.email = email; }
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+    public int getAge() { return age; }
+    public void setAge(int age) { this.age = age; }
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
 }
 ```
 
-Q7. JPA repository
+## 7. JPA Repository
 
-The repository should be an interface not a class. Further, the generic type and parameter for the ID must be specified. As student IDs are Long, our repository should be of type `JpaRepository`.
+Spring Data repositories need to be interfaces and declare the relevant generic types – firstly the entity type and secondly the type of the ID. Since student IDs are Longs, the repository should be of type JpaRepository.
 
-In the findByNameAndAge method, we are looking for an entity by both name and age. However, only the name is supplied. To rectify this, I added an age parameter. Clearly, the entity must also contain an age field. As Spring Data is already managing our interface, it is unnecessary to add a `@Repository` annotation.
+The findByNameAndAge() method searches for items by name and age. Originally, only a name was provided. Consequently, I introduced an age parameter. (This is also the reason for the necessity of an age field in our entity.) As our repository interface is already managed by Spring Data, there is no need to also add the @Repository annotation.
 
-Solution
 ```java
-public interface StudentRepository extends JpaRepository {
+public interface StudentRepository extends JpaRepository<Student, Long> {
 
-List findByNameAndAge(String name, int age);
+    List<Student> findByNameAndAge(String name, int age);
 }
 ```
 
-Q8. JDBC
+## 8. JDBC
 
-Initially, I noted that the city value is concatenated directly into our SQL statement. This is susceptible to SQL injection attacks. A better method is to introduce a ‘?’ placeholder in our SQL and supply the city value using a `PreparedStatement`.
+I initially noticed that the city value was concatenated directly into our SQL string. This made our application vulnerable to SQL injection. To overcome this, I substituted the city value for a ? and then set its value via a PreparedStatement.
 
-Further, JDBC resources are not being closed. Should this method be frequently invoked we may exhaust our connection supply. Fortunately, try-with-resources ensures that resources are closed, whether or not an exception is thrown.
+Moreover, JDBC resources were never closed. Were this functionality to be regularly called, we may deplete our connection pool. Fortunately, try-with-resources guarantees that all resources are closed, regardless of whether or not an exception is thrown.
 
-Using raw JDBC
+### Plain JDBC
+
 ```java
-public List getNames(String city) throws SQLException {
-String sql = "SELECT name FROM users WHERE city = ?";
-List names = new ArrayList<>();
+public List<String> getNames(String city) throws SQLException {
+    String sql = "SELECT name FROM users WHERE city = ?";
+    List<String> names = new ArrayList<>();
 
-try (Connection conn = DriverManager.getConnection(url, user, pass);
-PreparedStatement ps = conn.prepareStatement(sql)) {
+    try (Connection conn = DriverManager.getConnection(url, user, pass);
+         PreparedStatement ps = conn.prepareStatement(sql)) {
 
-ps.setString(1, city);
-try (ResultSet rs = ps.executeQuery()) {
-while (rs.next()) {
-names.add(rs.getString("name"));
-}
-}
-}
-return names;
+        ps.setString(1, city);
+        try (ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                names.add(rs.getString("name"));
+            }
+        }
+    }
+    return names;
 }
 ```
 
-By contrast, using `JdbcTemplate` results in less code and we are not responsible for closing the JDBC resources.
+### Utilising JdbcTemplate: much shorter and resource closing is also managed.
+
 ```java
-public List getNames(String city) {
-return jdbcTemplate.queryForList(
-"SELECT name FROM users WHERE city = ?", String.class, city);
+public List<String> getNames(String city) {
+    return jdbcTemplate.queryForList(
+        "SELECT name FROM users WHERE city = ?", String.class, city);
 }
 ```
 
-Q9. REST API – controller
+## 9. REST API
 
-As this is a REST API we wish to return information in JSON format. For this reason I altered my class from `@Controller` to `@RestController`.
+As this is a REST API, I changed the class annotation to @RestController so that JSON can be returned.
 
-For the GET method, the ID is specified within the URL so we must include `@PathVariable`. Likewise, for the POST method, user details are provided in the request body in JSON format. The `@RequestBody` annotation is thus required to map these details to a User object.
+Within the GET method, the ID is included in the URL and so the @PathVariable annotation is required. Likewise, the POST method accepts JSON containing user details in the request body. Hence, the @RequestBody annotation is needed to transform this into a User object.
 
-Although field injection could be used, I favour injection via a constructor for the UserService.
+Whilst field injection could have been implemented for UserService, I chose to use constructor injection.
 
-Solution
 ```java
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
 
-private final UserService userService;
+    private final UserService userService;
 
-public UserController(UserService userService) {
-this.userService = userService;
-}
+    public UserController(UserService userService) {
+        this.userService = userService;
+    }
 
-@GetMapping("/{id}")
-public User getUser(@PathVariable Long id) {
-return userService.findById(id);
-}
+    @GetMapping("/{id}")
+    public User getUser(@PathVariable Long id) {
+        return userService.findById(id);
+    }
 
-@PostMapping
-public User create(@RequestBody User user) {
-return userService.save(user);
-}
+    @PostMapping
+    public User create(@RequestBody User user) {
+        return userService.save(user);
+    }
 }
 ```
 
-Q10. REST API – semantics and error handling
+## 10. REST semantics and error handling
 
-Imagine we attempt to retrieve information for a non-existent product. In the original code, invoking .get() on an empty optional causes an exception to be thrown. Rather than receiving a 404, our client may instead receive a 500 status. Appropriate handling of non-existent products is therefore important.
+If a client seeks details for a product that does not exist, an exception was previously thrown when .get() was called on an empty Optional. Most likely, the client then encountered a 500 error, rather than the correct 404. Properly handling a ‘not found’ scenario is therefore vital.
 
-I would also reconfigure the delete endpoint to `DELETE /api/products/{id}`. As the HTTP verb already indicates the required operation, there is no requirement to further specify this in our URL.
+In addition, I revised the delete API to DELETE /api/products/{id}. As the HTTP verb already conveys what action is to be taken, there is no need to display this in the URL.
 
-Were a product to be deleted I would respond with a 204 (no content). If however the product could not be located then a 404 status should be returned.
+On successful deletion I return a 204 (No Content) status. If the product does not exist, I instead return a 404.
 
-Solution
 ```java
 @RestController
 @RequestMapping("/api/products")
 public class ProductController {
 
-private final ProductRepository repo;
+    private final ProductRepository repo;
 
-public ProductController(ProductRepository repo) {
-this.repo = repo;
-}
+    public ProductController(ProductRepository repo) {
+        this.repo = repo;
+    }
 
-@GetMapping("/{id}")
-public Product get(@PathVariable Long id) {
-return repo.findById(id)
-.orElseThrow(() -> new ResponseStatusException(
-HttpStatus.NOT_FOUND, "Product not found"));
-}
+    @GetMapping("/{id}")
+    public Product get(@PathVariable Long id) {
+        return repo.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Product not found"));
+    }
 
-@DeleteMapping("/{id}")
-public ResponseEntity delete(@PathVariable Long id) {
-if (!repo.existsById(id)) {
-return ResponseEntity.notFound().build();
-}
-repo.deleteById(id);
-return ResponseEntity.noContent().build();
-}
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        if (!repo.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
+        repo.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
 }
 ```
 
-Summary
+## Summary
 
-Q | Topic | Problem
---- | --- | ---
-1 | Framework | No @SpringBootApplication and import
-2 | Stereotypes | Incorrect annotation and non-bean repository
-3 | DI | NPE: field injection occurs after construction
-4 | DI ambiguity | NoUniqueBeanDefinitionException
-5 | IoC | new AppConfig() ignores the container
-6 | JPA entity | No @Id annotation and missing semicolon
-7 | JPA repository | Interface not used; incorrect generic and parameter types
-8 | JDBC | Susceptible to SQL injection; resources not closed
-9 | REST controller | Lack of @RestController; absence of @PathVariable and @RequestBody
-10 | REST semantics | Calling Optional.get(); delete using POST; inappropriate status codes
+| Q | Topic | Problem |
+|---|-------|---------|
+| 1 | Framework | Missing @SpringBootApplication and import |
+| 2 | Stereotype | OrderRepository was not a bean and so could not be injected |
+| 3 | DI | Field injection is performed POST-construction and so gateway was null |
+| 4 | DI ambiguity | NoUniqueBeanDefinitionException |
+| 5 | IoC | new AppConfig() bypasses the container |
+| 6 | JPA entity | Lack of @Id annotation and missing semi-colon |
+| 7 | JPA repository | Must be an interface that declares the correct generic types; failure to supply an age parameter |
+| 8 | JDBC | Vulnerability to SQL injection; failure to close resources |
+| 9 | REST controller | Missing @RestController, @PathVariable and @RequestBody annotations |
+| 10 | REST semantics | Improper usage of Optional.get(); deleting via POST; inappropriate status codes |
